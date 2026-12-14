@@ -127,8 +127,9 @@ galleries.esk.push({src:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
   if (searchCounty) searchCounty.addEventListener('change', function() { selectCounty(searchCounty.value); runSearch(false); });
 })();
 </script><style>#firme .company[hidden],#searchResults[hidden],#noResults[hidden]{display:none!important}</style><script>
-const pmCards = Array.from(document.querySelectorAll('#firme .company'));
-const pmData = [
+let pmLoading=true;
+let pmCards = Array.from(document.querySelectorAll('#firme .company'));
+let pmData = [
  {category:'Construcții și amenajări',county:'Prahova',keywords:'gratar gratare caramida foisor foisoare lemn constructii amenajari'},
  {category:'HoReCa',county:'Prahova',keywords:'gastronomie mancare restaurant catering preparate predeal sarari'},
  {category:'Transport și logistică',county:'București',keywords:'transport logistica camion'},
@@ -138,12 +139,43 @@ function pmNormalize(s){return String(s).normalize('NFD').replace(/[\u0300-\u036
 function runSearch(scroll){
  const q=pmNormalize(document.getElementById('q').value), cat=document.getElementById('cat').value, county=document.getElementById('county').value;
  let count=0; const active=!!(q||cat||county);
- pmCards.forEach((card,i)=>{const d=pmData[i]; const hay=pmNormalize(card.textContent+' '+d.category+' '+d.county+' '+d.keywords);const match=(!cat||cat===d.category)&&(!county||county===d.county)&&(!q||q.split(/\s+/).every(word=>hay.includes(word)));card.hidden=!match; if(match)count++;});
+ pmCards.forEach((card,i)=>{const d=pmData[i]; const hay=pmNormalize(card.textContent+' '+d.category+' '+d.county+' '+d.keywords);const match=(!cat||pmNormalize(cat)===pmNormalize(d.category))&&(!county||pmNormalize(county)===pmNormalize(d.county))&&(!q||q.split(/\s+/).every(word=>hay.includes(word)));card.hidden=!match; if(match)count++;});
  document.getElementById('searchResults').hidden=!active;
  document.getElementById('resultCount').textContent=count===1?'1 rezultat':count+' rezultate';
- document.getElementById('noResults').hidden=count!==0;
+ document.getElementById('noResults').hidden=count!==0 || pmLoading;
  if(scroll)document.getElementById(active?'searchResults':'firme').scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.getElementById('cat').addEventListener('change',()=>runSearch(false));
 document.getElementById('resetSearch').addEventListener('click',()=>{document.getElementById('q').value='';document.getElementById('cat').value='';const county=document.getElementById('county');county.value='';county.dispatchEvent(new Event('change'));runSearch(false);});
+
+const pmURL='https://rxvletwawkhhdeejxolr.supabase.co';
+const pmKey='sb_publishable_vLgaRE_Lk5pzvY3Rl6IMnQ_g_zacl1E';
+const pmGrid=document.getElementById('firme');
+const pmOriginal=pmCards.slice(0,2).map((card,i)=>({card:card.cloneNode(true),data:pmData[i],name:pmNormalize(card.querySelector('h3').textContent)}));
+const pmStatus=document.createElement('p');pmStatus.setAttribute('role','status');pmStatus.style.cssText='font-size:13px;color:#18314d;margin:8px 0';pmGrid.before(pmStatus);
+pmGrid.replaceChildren();pmCards=[];pmData=[];pmStatus.textContent='Se încarcă firmele din baza de date…';
+async function pmLoad(){
+ try{
+  const rows=[];const limit=500;
+  for(let offset=0;;offset+=limit){
+   const url=new URL(pmURL+'/rest/v1/firme');url.searchParams.set('select','id,denumire,categorie,judet,localitate,descriere');url.searchParams.set('order','id.asc');url.searchParams.set('limit',limit);url.searchParams.set('offset',offset);
+   const response=await fetch(url,{headers:{apikey:pmKey},cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const batch=await response.json();if(!Array.isArray(batch))throw new Error('Răspuns invalid');rows.push(...batch);if(batch.length<limit)break;
+  }
+  const fragment=document.createDocumentFragment();const cards=[],data=[];
+  for(const r of rows){
+   const name=String(r.denumire||'').trim();if(!name)continue;
+   const original=pmOriginal.find(x=>x.name===pmNormalize(name));
+   const card=original?original.card.cloneNode(true):document.createElement('article');card.className='company';
+   let info=card.querySelector('.info');if(!info){info=document.createElement('div');info.className='info';card.append(info);for(const tag of ['h3','p','span'])info.append(document.createElement(tag));info.querySelector('span').className='loc';}
+   info.querySelector('h3').textContent=name;
+   info.querySelector('p').textContent=r.descriere||r.categorie||'';
+   info.querySelector('.loc').textContent='📍 '+[r.localitate,r.judet].filter(Boolean).join(', ');
+   cards.push(card);data.push({category:r.categorie||'',county:r.judet||'',keywords:original?original.data.keywords:''});fragment.append(card);
+  }
+  pmGrid.replaceChildren(fragment);pmCards=cards;pmData=data;pmLoading=false;pmStatus.textContent='Catalog conectat la baza de date · '+cards.length+' firme';runSearch(false);
+ }catch(error){pmLoading=true;pmStatus.textContent='Catalogul nu poate fi încărcat momentan. Reîncarcă pagina pentru a încerca din nou.';console.error('ProiectMarket catalog:',error);}
+}
+pmLoad();
 </script></body></html>
